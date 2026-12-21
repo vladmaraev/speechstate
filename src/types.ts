@@ -1,3 +1,5 @@
+import type { VoiceLiveRTCSession } from "./voiceLive";
+
 export interface AzureSpeechCredentials {
   endpoint: string;
   key: string;
@@ -25,12 +27,24 @@ export interface AzureLanguageCredentials {
   deploymentName: string;
 }
 
+export interface VoiceLiveSettings {
+  /** Voice Live resource endpoint URL. */
+  endpoint: string;
+  /** Same-origin GET endpoint returning { token, expiresOnTimestamp } for the Voice Live scope. */
+  tokenUrl: string;
+  /** Voice Live model deployment or model name. */
+  model?: string;
+  /** Optional Voice Live transcription model; defaults to whisper-1. */
+  transcriptionModel?: string;
+}
+
 export interface Settings {
   bargeIn: undefined | false | RecogniseParameters;
   locale?: string;
   noPonyfill?: boolean;
   azureCredentials?: AzureSpeechTokenProxyCredentials | AzureSpeechCredentials | DeprecatedAzureSpeechTokenProxyCredentials;
   azureRegion?: string;
+  voiceLive?: VoiceLiveSettings;
   azureLanguageCredentials?: AzureLanguageCredentials;
   asrDefaultCompleteTimeout?: number;
   asrDefaultNoInputTimeout?: number;
@@ -139,6 +153,7 @@ export interface ASRInit {
   locale: string;
   audioContext: AudioContext;
   azureRegion: string;
+  voiceLive?: VoiceLiveSettings;
   speechRecognitionEndpointId?: string;
   azureLanguageCredentials?: AzureLanguageCredentials;
 }
@@ -160,6 +175,7 @@ export interface TTSInit {
   azureAuthorizationToken: string;
   audioContext: AudioContext;
   azureRegion: string;
+  voiceLive?: VoiceLiveSettings;
   ttsDefaultVoice: string;
   ttsDefaultFillerDelay?: number;
   ttsDefaultFiller?: string;
@@ -174,6 +190,7 @@ export interface TTSContext extends TTSInit {
     prototype: SpeechSynthesisUtterance;
     new (text?: string): SpeechSynthesisUtterance;
   };
+  voiceLiveSession?: VoiceLiveRTCSession;
   agenda?: Agenda;
   buffer?: string;
   currentVoice?: string;
@@ -197,11 +214,12 @@ export type TTSEvent =
   | {
       type: "READY";
       value: {
-        wsaTTS: SpeechSynthesis;
-        wsaUtt: {
+        wsaTTS?: SpeechSynthesis;
+        wsaUtt?: {
           prototype: SpeechSynthesisUtterance;
           new (text?: string): SpeechSynthesisUtterance;
         };
+        voiceLiveSession?: VoiceLiveRTCSession;
       };
     }
   | { type: "ERROR" }

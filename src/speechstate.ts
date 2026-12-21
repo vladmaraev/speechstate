@@ -7,10 +7,9 @@ import {
   sendTo,
   assertEvent,
 } from "xstate";
-import { ttsMachine } from "./tts";
-import { asrMachine } from "./asr";
+import { ttsMachine } from "./ttsLive";
+import { asrMachine } from "./asrLive";
 import { visemesMachine } from "./visemes";
-import { getToken } from "./getToken";
 
 import type {
   Settings,
@@ -23,7 +22,6 @@ interface SSContext {
   audioContext?: AudioContext;
   asrRef?: any;
   ttsRef?: any;
-  azureAuthorizationToken?: string;
   bargeIn: false | RecogniseParameters;
 }
 
@@ -35,15 +33,8 @@ const speechstate = setup({
   },
   actors: {
     audioContext: fromPromise<AudioContext, void>(async () => {
-      const audioContext = new AudioContext();
-      navigator.mediaDevices
-        .getUserMedia({ audio: { autoGainControl: false } })
-        .then(function (stream) {
-          audioContext.createMediaStreamSource(stream);
-        });
-      return audioContext;
+      return new AudioContext();
     }),
-    getToken: getToken,
     tts: ttsMachine,
     asr: asrMachine,
     visemes: visemesMachine,
@@ -54,13 +45,14 @@ const speechstate = setup({
         return spawn("tts", {
           id: "ttsRef",
           input: {
-            azureAuthorizationToken: context.azureAuthorizationToken,
+            azureAuthorizationToken: "",
             ttsDefaultVoice: context.settings.ttsDefaultVoice,
             ttsDefaultFillerDelay: context.settings.ttsDefaultFillerDelay,
             ttsDefaultFiller: context.settings.ttsDefaultFiller,
             ttsLexicon: context.settings.ttsLexicon,
             audioContext: context.audioContext,
-            azureRegion: context.settings.azureRegion,
+            azureRegion: context.settings.azureRegion || "",
+            voiceLive: context.settings.voiceLive,
             locale: context.settings.locale,
           },
         });
@@ -71,13 +63,14 @@ const speechstate = setup({
         return spawn("asr", {
           id: "asrRef",
           input: {
-            azureAuthorizationToken: context.azureAuthorizationToken,
+            azureAuthorizationToken: "",
             asrDefaultCompleteTimeout:
               context.settings.asrDefaultCompleteTimeout,
             asrDefaultNoInputTimeout: context.settings.asrDefaultNoInputTimeout,
             locale: context.settings.locale,
             audioContext: context.audioContext,
-            azureRegion: context.settings.azureRegion,
+            azureRegion: context.settings.azureRegion || "",
+            voiceLive: context.settings.voiceLive,
             azureLanguageCredentials: context.settings.azureLanguageCredentials,
             speechRecognitionEndpointId:
               context.settings.speechRecognitionEndpointId,
@@ -89,11 +82,6 @@ const speechstate = setup({
       context.ttsRef!.send({
         type: "STOP",
       }),
-  },
-  delays: {
-    NEW_TOKEN_INTERVAL: ({ context }) => {
-      return context.settings.newTokenInterval || 300_000;
-    },
   },
   guards: {
     bargein_enabled: ({ context }) => !!context.bargeIn,
@@ -130,100 +118,16 @@ const speechstate = setup({
               invoke: {
                 id: "createAudioContext",
                 src: "audioContext",
-                onDone: [
-                  {
-                    guard: ({ context }) => !!context.settings.noPonyfill,
-                    target: "Spawn",
-                    actions: [
-                      assign(({ event }) => {
-                        return {
-                          audioContext: event.output,
-                        };
-                      }),
-                    ],
-                  },
-                  {
-                    target: "GenerateToken",
-                    actions: [
-                      assign(({ event }) => {
-                        return {
-                          audioContext: event.output,
-                        };
-                      }),
-                    ],
-                  },
-                ],
-              },
-            },
-            GenerateToken: {
-              invoke: {
-                id: "getAuthorizationToken",
-                input: ({ context }) => ({
-                  credentials: context.settings.azureCredentials,
-                }),
-                src: "getToken",
                 onDone: {
                   target: "Spawn",
-                  actions: assign(({ event }) => {
-                    return { azureAuthorizationToken: event.output };
-                  }),
-                },
-                onError: {
-                  actions: ({ event }) =>
-                    console.error("[SpSt.GenerateToken]", event.error),
-                  target: "Fail",
+                  actions: assign(({ event }) => ({
+                    audioContext: event.output,
+                  })),
                 },
               },
             },
             Spawn: {
               entry: [{ type: "spawnTTS" }, { type: "spawnASR" }],
-              after: {
-                NEW_TOKEN_INTERVAL: {
-                  guard: ({ context }) => !context.settings.noPonyfill,
-                  target: "GenerateNewTokens",
-                  actions: ({}) => console.debug("[SpSt] generating new token"),
-                },
-              },
-            },
-            GenerateNewTokens: {
-              invoke: {
-                id: "getNewAuthorizationToken",
-                input: ({ context }) => ({
-                  credentials: context.settings.azureCredentials,
-                }),
-                src: "getToken",
-                onDone: {
-                  actions: [
-                    assign(({ event }) => {
-                      return { azureAuthorizationToken: event.output };
-                    }),
-                    ({ context, event }) =>
-                      context.ttsRef.send({
-                        type: "NEW_TOKEN",
-                        value: event.output,
-                      }),
-                    ({ context, event }) =>
-                      context.asrRef.send({
-                        type: "NEW_TOKEN",
-                        value: event.output,
-                      }),
-                    ({}) => console.debug("[SpSt→TTS] NEW_TOKEN"),
-                    ({}) => console.debug("[SpSt→ASR] NEW_TOKEN"),
-                  ],
-                },
-                onError: {
-                  actions: ({ event }) =>
-                    console.error("[SpSt.GenerateNewToken]", event.error),
-                  target: "Fail",
-                },
-              },
-              after: {
-                NEW_TOKEN_INTERVAL: {
-                  target: "GenerateNewTokens",
-                  reenter: true,
-                  actions: ({}) => console.debug("[SpSt] generating new token"),
-                },
-              },
             },
             Fail: { meta: { view: "error" } },
           },

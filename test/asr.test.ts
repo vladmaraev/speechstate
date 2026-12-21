@@ -2,16 +2,28 @@ import { createActor, setup, waitFor, assign } from "xstate";
 import { describe, test, expect, beforeEach } from "vitest";
 
 import { speechstate } from "../src/speechstate";
-import {
-  AZURE_KEY,
-  /** uncomment to test custom ASR */
-  // CUSTOM_ASR_ENDPOINT_ID,
-  AZURE_LANGUAGE_CREDENTIALS,
-} from "../src/credentials";
 import { waitForView, pause } from "./helpers";
-import { SpeechStateExternalEvent } from "../src/types";
+import type { SpeechStateExternalEvent } from "../src/types";
 
-describe("Recognition test", async () => {
+const env = (import.meta as any).env || {};
+const voiceLive = {
+  endpoint: env.VITE_VOICE_LIVE_ENDPOINT,
+  tokenUrl: env.VITE_VOICE_LIVE_TOKEN_URL,
+  model: env.VITE_VOICE_LIVE_MODEL,
+};
+const hasVoiceLiveConfig = !!voiceLive.endpoint && !!voiceLive.tokenUrl;
+const runVoiceLiveE2E =
+  hasVoiceLiveConfig && env.VITE_VOICE_LIVE_E2E === "true";
+const languageCredentials = {
+  endpoint: env.VITE_LANGUAGE_ENDPOINT,
+  key: env.VITE_LANGUAGE_KEY,
+  deploymentName: env.VITE_LANGUAGE_DEPLOYMENT,
+  projectName: env.VITE_LANGUAGE_PROJECT,
+};
+const hasLanguageConfig = !!languageCredentials.endpoint && !!languageCredentials.key;
+
+if (runVoiceLiveE2E) {
+  describe("Recognition test", async () => {
   const testMachine = setup({
     types: {} as {
       events: SpeechStateExternalEvent | { type: "CLEAR" };
@@ -33,15 +45,7 @@ describe("Recognition test", async () => {
         nluResult: undefined,
         ssRef: spawn(speechstate, {
           input: {
-            // noPonyfill: true,
-            azureRegion: "swedencentral",
-            azureCredentials: {
-              endpoint:
-                "https://swedencentral.api.cognitive.microsoft.com/sts/v1.0/issuetoken",
-              key: AZURE_KEY,
-            },
-            /** uncomment to test custom ASR */
-            // speechRecognitionEndpointId: CUSTOM_ASR_ENDPOINT_ID,
+            voiceLive,
           },
         }),
       };
@@ -222,7 +226,7 @@ describe("Recognition test", async () => {
     expect(snapshot).toBeTruthy();
   });
 
-  test("test NLU", async () => {
+  test.skipIf(!hasLanguageConfig)("test NLU", async () => {
     actor.getSnapshot().context.ssRef.send({
       type: "SPEAK",
       value: { utterance: "Tea or coffee?" },
@@ -231,7 +235,7 @@ describe("Recognition test", async () => {
     await waitForView(actor, "idle", 10_000);
     actor.getSnapshot().context.ssRef.send({
       type: "LISTEN",
-      value: { locale: "en-GB", nlu: AZURE_LANGUAGE_CREDENTIALS },
+      value: { locale: "en-GB", nlu: languageCredentials },
     });
     const snapshot = await waitFor(
       actor,
@@ -244,4 +248,7 @@ describe("Recognition test", async () => {
     );
     expect(snapshot).toBeTruthy();
   });
-});
+  });
+} else {
+  describe.skip("Recognition test (Voice Live E2E disabled)", () => {});
+}

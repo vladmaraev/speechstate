@@ -1,30 +1,26 @@
 import { createActor, createMachine, waitFor } from "xstate";
 import { describe, test, expect } from "vitest";
-import {
-  AzureLanguageCredentials,
-  AzureSpeechCredentials,
-  Settings,
-} from "../src/types";
 import { speechstate } from "../src/speechstate";
-import { AZURE_KEY } from "../src/credentials";
 import { getView } from "./helpers";
 
-describe("Basic initialisation tests", () => {
-  test.todo("Fail ASR because azureAuthorizationToken is an erroneous object.");
+const env = (import.meta as any).env || {};
+const voiceLive = {
+  endpoint: env.VITE_VOICE_LIVE_ENDPOINT,
+  tokenUrl: env.VITE_VOICE_LIVE_TOKEN_URL,
+  model: env.VITE_VOICE_LIVE_MODEL,
+};
+const hasVoiceLiveConfig = !!voiceLive.endpoint && !!voiceLive.tokenUrl;
+const runVoiceLiveE2E =
+  hasVoiceLiveConfig && env.VITE_VOICE_LIVE_E2E === "true";
 
-  test("Spawn ASR and TTS resources. Fail, because the credentials are not provided.", async () => {
-    const invalidCredentials: AzureSpeechCredentials = {
-      endpoint:
-        "https://northeurope.api.cognitive.microsoft.com/sts/v1.0/issuetoken",
-      key: "",
-    };
+describe("Basic initialisation tests", () => {
+  test("Fail initialization when Voice Live settings are not provided.", async () => {
     const testMachine = createMachine({
       context: ({ spawn }) => {
         return {
           ssRef: spawn(speechstate, {
             input: {
-              azureRegion: "northeurope",
-              azureCredentials: invalidCredentials,
+              bargeIn: false,
             },
           }),
         };
@@ -45,19 +41,14 @@ describe("Basic initialisation tests", () => {
     expect(snapshot).toBeTruthy();
   });
 
-  test("Spawn ASR and TTS resources. Reach Ready state.", async () => {
-    const validCredentials: AzureSpeechCredentials = {
-      endpoint:
-        "https://northeurope.api.cognitive.microsoft.com/sts/v1.0/issuetoken",
-      key: AZURE_KEY,
-    };
+  test.skipIf(!runVoiceLiveE2E)("Connect to Voice Live and reach Ready state.", async () => {
     const testMachine = createMachine({
       context: ({ spawn }) => {
         return {
           ssRef: spawn(speechstate, {
             input: {
-              azureRegion: "northeurope",
-              azureCredentials: validCredentials,
+              bargeIn: false,
+              voiceLive,
             },
           }),
         };
