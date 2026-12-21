@@ -13,7 +13,6 @@
       devShells = eachSystem (pkgs: {
         default = pkgs.mkShell {
           buildInputs = [
-            pkgs.corepack
             pkgs.nodejs
 
             # You can set the major version of Node.js to a specific one instead
@@ -22,10 +21,6 @@
 
             # It is possible to use bun instead of node.
             pkgs.bun
-
-            # Optionally, you can add yarn or pnpm for package management for node.
-            # pkgs.nodePackages.pnpm
-            pkgs.yarn
 
             # pkgs.nodePackages.typescript
             # pkgs.nodePackages.typescript-language-server

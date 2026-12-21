@@ -2,9 +2,17 @@ import { createActor, fromPromise, setup, assign } from "xstate";
 import { describe, test, expect, beforeEach } from "vitest";
 
 import { speechstate } from "../src/speechstate";
-import { Frame } from "../src/types";
-import { AZURE_KEY } from "../src/credentials";
+import type { Frame } from "../src/types";
 import { waitForView, pause } from "./helpers";
+
+const env = (import.meta as any).env || {};
+const voiceLive = {
+  endpoint: env.VITE_VOICE_LIVE_ENDPOINT,
+  tokenUrl: env.VITE_VOICE_LIVE_TOKEN_URL,
+  model: env.VITE_VOICE_LIVE_MODEL,
+};
+const hasVoiceLiveConfig = !!voiceLive.endpoint && !!voiceLive.tokenUrl;
+const furhatEnabled = env.VITE_FURHAT_ENABLED === "true";
 
 const fhFetch = async (frames) =>
   fetch(
@@ -20,7 +28,8 @@ const fhFetch = async (frames) =>
     },
   );
 
-describe("Furhat visemes test", async () => {
+if (hasVoiceLiveConfig && furhatEnabled) {
+  describe("Furhat visemes test", async () => {
   const testMachine = setup({
     actors: {
       fhBlendShape: fromPromise<any, { frames: Frame[] }>(({ input }) => {
@@ -32,12 +41,7 @@ describe("Furhat visemes test", async () => {
       return {
         ssRef: spawn(speechstate, {
           input: {
-            azureRegion: "swedencentral",
-            azureCredentials: {
-              endpoint:
-                "https://swedencentral.api.cognitive.microsoft.com/sts/v1.0/issuetoken",
-              key: AZURE_KEY,
-            },
+            voiceLive,
           },
         }),
       };
@@ -87,4 +91,7 @@ describe("Furhat visemes test", async () => {
     const snapshot = await waitForView(actor, "idle", 10000);
     expect(snapshot).toBeTruthy();
   });
-});
+  });
+} else {
+  describe.skip("Furhat visemes test (Voice Live and Furhat config required)", () => {});
+}

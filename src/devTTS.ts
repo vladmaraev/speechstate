@@ -1,12 +1,7 @@
 import { createActor, waitFor, setup } from "xstate";
-import { ttsMachine } from "./tts";
-import { AZURE_KEY } from "./credentials";
+import { ttsMachine } from "./ttsLive";
 
-const azureSpeechCredentials = {
-  endpoint:
-    "https://swedencentral.api.cognitive.microsoft.com/sts/v1.0/issuetoken",
-  key: AZURE_KEY,
-};
+const voiceLiveEnv = (import.meta as any).env || {};
 
 const ttsManager = setup({}).createMachine({
   context: ({ spawn }) => {
@@ -14,8 +9,13 @@ const ttsManager = setup({}).createMachine({
       ttsRef: spawn(ttsMachine, {
         input: {
           audioContext: new AudioContext(),
-          azureCredentials: azureSpeechCredentials,
-          azureRegion: "swedencentral",
+          azureAuthorizationToken: "",
+          azureRegion: "",
+          voiceLive: {
+            endpoint: voiceLiveEnv.VITE_VOICE_LIVE_ENDPOINT,
+            tokenUrl: voiceLiveEnv.VITE_VOICE_LIVE_TOKEN_URL,
+            model: voiceLiveEnv.VITE_VOICE_LIVE_MODEL,
+          },
           locale: "en-US",
           ttsDefaultVoice: "en-US-EmmaMultilingualNeural",
         },
